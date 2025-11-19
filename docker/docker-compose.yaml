@@ -1,0 +1,63 @@
+version: "3.9"
+
+services:
+  nginx:
+    build:
+      context: ./config-nginx
+      dockerfile: Dockerfile
+    container_name: nginx
+    depends_on:
+      - php-fpm
+    ports:
+      - "${NGINX_HTTP_PORT:-80}:80"
+    volumes:
+      - ./app:/var/www/html:ro
+      - ./config-nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./config-nginx/basic-settings.conf:/etc/nginx/includes/basic_settings.conf:ro
+      - ./config-nginx/buffers.conf:/etc/nginx/includes/buffers.conf:ro
+      - ./config-nginx/timeouts.conf:/etc/nginx/includes/timeouts.conf:ro
+      - ./config-nginx/gzip.conf:/etc/nginx/includes/gzip.conf:ro
+      - ./config-nginx/localhost.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./config-nginx/fast-cgi-optimize.conf:/etc/nginx/includes/fastcgi_optimaze.conf:ro
+
+      # Logs (host directory for easy access)
+      - nginx_logs:/var/log/nginx
+
+    networks:
+      - app-network
+
+  php-fpm:
+    build:
+      context: ./config-php
+      dockerfile: Dockerfile
+    container_name: php-fpm
+    working_dir: /var/www/html
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Kyiv}
+      PHP_MEMORY_LIMIT: ${PHP_MEMORY_LIMIT:-256M}
+      PHP_UPLOAD_MAX_FILESIZE: ${PHP_UPLOAD_MAX_FILESIZE:-50M}
+      PHP_POST_MAX_SIZE: ${PHP_POST_MAX_SIZE:-50M}
+    volumes:
+      - ./app:/var/www/html
+      - ./config-php/php.ini:/usr/local/etc/php/php.ini:ro
+      - ./config-php/php-fpm.conf:/usr/local/etc/php-fpm.conf:ro
+      - ./config-php/www.conf:/usr/local/etc/php-fpm.d/www.conf:ro
+
+    networks:
+      - app-network
+
+    # Simple healthcheck (PHP-FPM socket/port)
+    healthcheck:
+      test: ["CMD-SHELL", "ping -c1 localhost > /dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  nginx_logs:
+  # php_logs:
